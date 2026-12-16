@@ -1,0 +1,516 @@
+package com.rezeromod.entity;
+
+import com.rezeromod.ai.EntityAISubtleFollow;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.*;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.datasync.DataParameter;
+import net.minecraft.network.datasync.DataSerializers;
+import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+
+import javax.annotation.Nullable;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.UUID;
+
+public class EntityRem extends EntityCreature {
+
+    private static final DataParameter<Integer> PAT_TIMER = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> KISS_TIMER = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> SHY_TIMER = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> SHY_SIDE = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Boolean> ONI_MODE = EntityDataManager.createKey(EntityRem.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Integer> AFFECTION = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> LAST_ACTION = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+
+    public static final int ACTION_NONE = 0;
+    public static final int ACTION_PAT = 1;
+    public static final int ACTION_KISS = 2;
+
+    // Клиентские плавные веса для 60+ FPS интерполяции
+    public float patWeight, prevPatWeight;
+    public float kissWeight, prevKissWeight;
+    public float blushLevel, prevBlushLevel;
+    public float shyWeight, prevShyWeight;
+    public float oniWeight, prevOniWeight;
+
+    private UUID ownerUUID;
+    private int oniCooldown = 0;
+    private int recentActionTimer = 0;
+
+    // Небольшая память диалога для ИИ (последние 6 сообщений)
+    public final LinkedList<String[]> chatMemory = new LinkedList<String[]>();
+
+    private static final String[] PAT_LINES_LOW = {
+        "§b[Рем]§f Ой... Пожалуйста, не делайте этого так внезапно...",
+        "§b[Рем]§f Рем всего лишь горничная, но... спасибо вам.",
+        "§b[Рем]§f У вас очень тёплая рука... *тихо вздыхает*"
+    };
+
+    private static final String[] PAT_LINES_HIGH = {
+        "§b[Рем]§f Мм... Когда вы гладите Рем по голове, на душе так спокойно.",
+        "§b[Рем]§f Если это вы, можете гладить Рем сколько угодно раз!",
+        "§b[Рем]§f Н-не смотрите на меня так пристально, пока гладите... Рем смущается!"
+    };
+
+    private static final String[] KISS_LINES = {
+        "§b[Рем]§f М-мм?! П-прямо в губы... У Рем сейчас сердце выпрыгнет...",
+        "§b[Рем]§f Э-это нечестно, так внезапно... Но Рем совсем не против...",
+        "§b[Рем]§f *слегка краснеет и отводит взгляд* Вы... правда так сильно любите Рем?"
+    };
+
+    private static final String[] ONI_LINES = {
+        "§b[Рем]§c Не смейте приближаться к нему!",
+        "§b[Рем]§c Рем не позволит причинить вам вред!",
+        "§b[Рем]§c Встаньте за спину Рем. Я разберусь с этим."
+    };
+
+    public EntityRem(World worldIn) {
+        super(worldIn);
+        this.setSize(0.6F, 1.8F);
+        this.setCustomNameTag("Рем");
+    }
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        this.dataManager.register(PAT_TIMER, 0);
+        this.dataManager.register(KISS_TIMER, 0);
+        this.dataManager.register(SHY_TIMER, 0);
+        this.dataManager.register(SHY_SIDE, 1);
+        this.dataManager.register(ONI_MODE, false);
+        this.dataManager.register(AFFECTION, 20);
+        this.dataManager.register(LAST_ACTION, ACTION_NONE);
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        this.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(40.0D);
+        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.30D);
+        this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(24.0D);
+        this.getAttributeMap().registerAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(7.0D);
+    }
+
+    @Override
+    protected void initEntityAI() {
+        this.tasks.addTask(0, new EntityAISwimming(this));
+        this.tasks.addTask(1, new EntityAIAttackMelee(this, 1.25D, true));
+        this.tasks.addTask(2, new EntityAISubtleFollow(this));
+        this.tasks.addTask(5, new EntityAIWanderAvoidWater(this, 0.55D, 0.02F));
+        // Редкий шанс посмотреть на игрока — чтобы не пялилась постоянно
+        this.tasks.addTask(6, new EntityAIWatchClosest(this, EntityPlayer.class, 6.0F, 0.035F));
+        this.tasks.addTask(7, new EntityAILookIdle(this));
+
+        this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
+        this.targetTasks.addTask(2, new EntityAIDefendOwner(this));
+    }
+
+    @Override
+    protected boolean canDespawn() {
+        return false;
+    }
+
+    @Nullable
+    public EntityPlayer getOwnerPlayer() {
+        if (this.ownerUUID == null) return null;
+        return this.world.getPlayerEntityByUUID(this.ownerUUID);
+    }
+
+    public void setOwnerPlayer(EntityPlayer player) {
+        this.ownerUUID = player.getUniqueID();
+    }
+
+    @Override
+    public void onLivingUpdate() {
+        super.onLivingUpdate();
+
+        if (!this.world.isRemote) {
+            // Автопривязка к ближайшему игроку, если ещё нет владельца
+            if (this.ownerUUID == null && this.ticksExisted % 20 == 0) {
+                EntityPlayer nearest = this.world.getClosestPlayerToEntity(this, 16.0D);
+                if (nearest != null) {
+                    this.ownerUUID = nearest.getUniqueID();
+                }
+            }
+
+            // Тикаем таймеры анимаций
+            int pat = this.getPatTimer();
+            if (pat > 0) this.setPatTimer(pat - 1);
+
+            int kiss = this.getKissTimer();
+            if (kiss > 0) this.setKissTimer(kiss - 1);
+
+            int shy = this.getShyTimer();
+            if (shy > 0) this.setShyTimer(shy - 1);
+
+            if (this.recentActionTimer > 0) {
+                this.recentActionTimer--;
+                if (this.recentActionTimer == 0) {
+                    this.setLastAction(ACTION_NONE);
+                }
+            }
+
+            // Во время поглаживания или поцелуя Рем стоит на месте и смотрит на игрока
+            if (pat > 0 || kiss > 0) {
+                this.getNavigator().clearPath();
+                EntityPlayer owner = this.getOwnerPlayer();
+                if (owner != null && this.getDistanceSq(owner) < 16.0D) {
+                    this.faceEntity(owner, 30.0F, 30.0F);
+                }
+            }
+
+            // Логика режима Они
+            EntityLivingBase target = this.getAttackTarget();
+            if (target != null && target.isEntityAlive()) {
+                if (!this.isOniMode()) {
+                    this.setOniMode(true);
+                    this.world.setEntityState(this, (byte) 9);
+                    EntityPlayer owner = this.getOwnerPlayer();
+                    if (owner != null) {
+                        owner.sendMessage(new TextComponentString(ONI_LINES[this.rand.nextInt(ONI_LINES.length)]));
+                    }
+                }
+                this.oniCooldown = 100; // Ещё 5 сек держит режим Они после боя
+            } else if (this.oniCooldown > 0) {
+                this.oniCooldown--;
+                if (this.oniCooldown == 0) {
+                    this.setOniMode(false);
+                }
+            }
+
+            // Небольшая пассивная регенерация
+            if (this.ticksExisted % 80 == 0 && this.getHealth() < this.getMaxHealth()) {
+                this.heal(1.0F);
+            }
+        } else {
+            // Клиентское плавное сглаживание всех состояний
+            this.prevPatWeight = this.patWeight;
+            this.prevKissWeight = this.kissWeight;
+            this.prevBlushLevel = this.blushLevel;
+            this.prevShyWeight = this.shyWeight;
+            this.prevOniWeight = this.oniWeight;
+
+            float targetPat = (this.getPatTimer() > 0) ? 1.0F : 0.0F;
+            this.patWeight += (targetPat - this.patWeight) * 0.18F;
+
+            float targetKiss = (this.getKissTimer() > 0) ? 1.0F : 0.0F;
+            this.kissWeight += (targetKiss - this.kissWeight) * 0.16F;
+
+            boolean isKissingOrAfter = this.getKissTimer() > 0
+                || (this.getLastAction() == ACTION_KISS && this.getShyTimer() > 0);
+            boolean shouldBlush = this.getPatTimer() > 0 || this.getKissTimer() > 0 || this.getShyTimer() > 0;
+            float targetBlush = !shouldBlush ? 0.0F : (isKissingOrAfter ? 1.0F : 0.68F);
+            float blushSpeed = shouldBlush ? 0.14F : 0.025F;
+            this.blushLevel += (targetBlush - this.blushLevel) * blushSpeed;
+
+            float targetShy = (this.getShyTimer() > 0 && this.getPatTimer() <= 0 && this.getKissTimer() <= 0) ? 1.0F : 0.0F;
+            this.shyWeight += (targetShy - this.shyWeight) * 0.12F;
+
+            float targetOni = this.isOniMode() ? 1.0F : 0.0F;
+            this.oniWeight += (targetOni - this.oniWeight) * 0.14F;
+
+            // Искры ауры Они в бою
+            if (this.isOniMode() && this.rand.nextInt(4) == 0) {
+                this.world.spawnParticle(
+                    EnumParticleTypes.END_ROD,
+                    this.posX + (this.rand.nextDouble() - 0.5D) * 0.8D,
+                    this.posY + 1.2D + this.rand.nextDouble() * 0.7D,
+                    this.posZ + (this.rand.nextDouble() - 0.5D) * 0.8D,
+                    0.0D, 0.03D, 0.0D
+                );
+            }
+        }
+    }
+
+    @Override
+    public EnumActionResult applyPlayerInteraction(EntityPlayer player, Vec3d vec, EnumHand hand) {
+        if (hand != EnumHand.MAIN_HAND) {
+            return super.applyPlayerInteraction(player, vec, hand);
+        }
+
+        ItemStack held = player.getHeldItem(hand);
+
+        // Подарки (яблоко, торт, печенье, цветы)
+        if (!held.isEmpty() && isGiftItem(held)) {
+            if (!this.world.isRemote) {
+                this.ownerUUID = player.getUniqueID();
+                if (!player.capabilities.isCreativeMode) {
+                    held.shrink(1);
+                }
+                this.heal(8.0F);
+                this.addAffection(10);
+                this.setShyTimer(75);
+                this.setShySide(this.rand.nextBoolean() ? 1 : -1);
+                player.sendMessage(new TextComponentString("§b[Рем]§f Это для Рем?! Большое спасибо, я буду беречь это!"));
+                this.world.setEntityState(this, (byte) 7);
+            }
+            return EnumActionResult.SUCCESS;
+        }
+
+        // Пустая рука: поглаживание по макушке или поцелуй в губы
+        if (held.isEmpty()) {
+            if (!this.world.isRemote) {
+                this.ownerUUID = player.getUniqueID();
+                double distSq = this.getDistanceSq(player);
+
+                if (vec.y >= 1.56D) {
+                    // Верх головы -> поглаживание
+                    this.startHeadPat(player);
+                } else if (vec.y >= 1.22D && distSq <= 5.5D) {
+                    // Уровень губ вблизи -> поцелуй
+                    this.startKiss(player);
+                } else {
+                    // По умолчанию -> поглаживание
+                    this.startHeadPat(player);
+                }
+            }
+            return EnumActionResult.SUCCESS;
+        }
+
+        return super.applyPlayerInteraction(player, vec, hand);
+    }
+
+    private boolean isGiftItem(ItemStack stack) {
+        Item item = stack.getItem();
+        return item == Items.APPLE
+            || item == Items.CAKE
+            || item == Items.COOKIE
+            || item == Item.getItemFromBlock(Blocks.RED_FLOWER)
+            || item == Item.getItemFromBlock(Blocks.YELLOW_FLOWER);
+    }
+
+    private void startHeadPat(EntityPlayer player) {
+        this.faceEntity(player, 180.0F, 180.0F);
+        this.getNavigator().clearPath();
+
+        this.setKissTimer(0);
+        this.setPatTimer(38);
+        this.setShyTimer(70);
+        this.setShySide(this.rand.nextBoolean() ? 1 : -1);
+        this.setLastAction(ACTION_PAT);
+        this.recentActionTimer = 400; // Помнит 20 сек для ИИ-чата
+        this.addAffection(5);
+
+        String[] pool = (this.getAffection() >= 45) ? PAT_LINES_HIGH : PAT_LINES_LOW;
+        player.sendMessage(new TextComponentString(pool[this.rand.nextInt(pool.length)]));
+        this.world.setEntityState(this, (byte) 7);
+    }
+
+    private void startKiss(EntityPlayer player) {
+        this.faceEntity(player, 180.0F, 180.0F);
+        this.getNavigator().clearPath();
+
+        this.setPatTimer(0);
+        this.setKissTimer(34);
+        this.setShyTimer(115);
+        this.setShySide(this.rand.nextBoolean() ? 1 : -1);
+        this.setLastAction(ACTION_KISS);
+        this.recentActionTimer = 600; // Помнит 30 сек для ИИ-чата
+        this.addAffection(12);
+
+        player.sendMessage(new TextComponentString(KISS_LINES[this.rand.nextInt(KISS_LINES.length)]));
+        this.world.setEntityState(this, (byte) 8);
+    }
+
+    @Override
+    public boolean attackEntityAsMob(Entity entityIn) {
+        float damage = (float) this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
+        if (this.isOniMode()) {
+            damage += 5.0F;
+        }
+        boolean hit = entityIn.attackEntityFrom(DamageSource.causeMobDamage(this), damage);
+        if (hit) {
+            double dx = entityIn.posX - this.posX;
+            double dz = entityIn.posZ - this.posZ;
+            double dist = Math.max(0.01D, Math.sqrt(dx * dx + dz * dz));
+            entityIn.addVelocity((dx / dist) * 0.65D, 0.35D, (dz / dist) * 0.65D);
+            this.swingArm(EnumHand.MAIN_HAND);
+        }
+        return hit;
+    }
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public void handleStatusUpdate(byte id) {
+        if (id == 7) {
+            spawnHeartParticles(7);
+        } else if (id == 8) {
+            spawnHeartParticles(16);
+        } else if (id == 9) {
+            for (int i = 0; i < 14; i++) {
+                this.world.spawnParticle(
+                    EnumParticleTypes.END_ROD,
+                    this.posX + (this.rand.nextDouble() - 0.5D) * 0.6D,
+                    this.posY + 1.65D + (this.rand.nextDouble() - 0.5D) * 0.3D,
+                    this.posZ + (this.rand.nextDouble() - 0.5D) * 0.6D,
+                    (this.rand.nextDouble() - 0.5D) * 0.12D,
+                    0.06D,
+                    (this.rand.nextDouble() - 0.5D) * 0.12D
+                );
+            }
+        } else {
+            super.handleStatusUpdate(id);
+        }
+    }
+
+    @SideOnly(Side.CLIENT)
+    private void spawnHeartParticles(int count) {
+        for (int i = 0; i < count; i++) {
+            double dx = this.rand.nextGaussian() * 0.025D;
+            double dy = this.rand.nextGaussian() * 0.025D + 0.05D;
+            double dz = this.rand.nextGaussian() * 0.025D;
+            this.world.spawnParticle(
+                EnumParticleTypes.HEART,
+                this.posX + (this.rand.nextFloat() * 0.9F - 0.45F),
+                this.posY + 1.45D + (this.rand.nextFloat() * 0.55F),
+                this.posZ + (this.rand.nextFloat() * 0.9F - 0.45F),
+                dx, dy, dz
+            );
+        }
+    }
+
+    public void addMemory(String role, String content) {
+        synchronized (this.chatMemory) {
+            this.chatMemory.add(new String[]{role, content});
+            while (this.chatMemory.size() > 6) {
+                this.chatMemory.removeFirst();
+            }
+        }
+    }
+
+    // Геттеры/сеттеры синхронизированных параметров
+    public int getPatTimer() { return this.dataManager.get(PAT_TIMER); }
+    public void setPatTimer(int v) { this.dataManager.set(PAT_TIMER, v); }
+
+    public int getKissTimer() { return this.dataManager.get(KISS_TIMER); }
+    public void setKissTimer(int v) { this.dataManager.set(KISS_TIMER, v); }
+
+    public int getShyTimer() { return this.dataManager.get(SHY_TIMER); }
+    public void setShyTimer(int v) { this.dataManager.set(SHY_TIMER, v); }
+
+    public int getShySide() { return this.dataManager.get(SHY_SIDE); }
+    public void setShySide(int v) { this.dataManager.set(SHY_SIDE, v); }
+
+    public boolean isOniMode() { return this.dataManager.get(ONI_MODE); }
+    public void setOniMode(boolean v) { this.dataManager.set(ONI_MODE, v); }
+
+    public int getAffection() { return this.dataManager.get(AFFECTION); }
+    public void addAffection(int delta) {
+        int next = Math.max(0, Math.min(100, this.getAffection() + delta));
+        this.dataManager.set(AFFECTION, next);
+    }
+
+    public int getLastAction() { return this.dataManager.get(LAST_ACTION); }
+    public void setLastAction(int v) { this.dataManager.set(LAST_ACTION, v); }
+
+    // Плавные интерполированные значения для рендера
+    public float getSmoothPat(float pt) { return this.prevPatWeight + (this.patWeight - this.prevPatWeight) * pt; }
+    public float getSmoothKiss(float pt) { return this.prevKissWeight + (this.kissWeight - this.prevKissWeight) * pt; }
+    public float getSmoothBlush(float pt) { return this.prevBlushLevel + (this.blushLevel - this.prevBlushLevel) * pt; }
+    public float getSmoothShy(float pt) { return this.prevShyWeight + (this.shyWeight - this.prevShyWeight) * pt; }
+    public float getSmoothOni(float pt) { return this.prevOniWeight + (this.oniWeight - this.prevOniWeight) * pt; }
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound compound) {
+        super.writeEntityToNBT(compound);
+        if (this.ownerUUID != null) {
+            compound.setString("OwnerUUID", this.ownerUUID.toString());
+        }
+        compound.setInteger("Affection", this.getAffection());
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound compound) {
+        super.readEntityFromNBT(compound);
+        if (compound.hasKey("OwnerUUID")) {
+            try {
+                this.ownerUUID = UUID.fromString(compound.getString("OwnerUUID"));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        if (compound.hasKey("Affection")) {
+            this.dataManager.set(AFFECTION, compound.getInteger("Affection"));
+        }
+    }
+
+    // Внутренний AI-класс: защищает владельца от врагов и включает режим Они
+    private static class EntityAIDefendOwner extends EntityAITarget {
+        private final EntityRem rem;
+        private EntityLivingBase hostile;
+
+        public EntityAIDefendOwner(EntityRem rem) {
+            super(rem, false);
+            this.rem = rem;
+            this.setMutexBits(1);
+        }
+
+        @Override
+        public boolean shouldExecute() {
+            EntityPlayer owner = this.rem.getOwnerPlayer();
+            if (owner == null) return false;
+
+            // 1. Кто-то ударил владельца
+            EntityLivingBase attacker = owner.getRevengeTarget();
+            if (attacker != null && attacker.isEntityAlive() && attacker != this.rem) {
+                this.hostile = attacker;
+                return true;
+            }
+
+            // 2. Владелец кого-то бьёт
+            EntityLivingBase ownerTarget = owner.getLastAttackedEntity();
+            if (ownerTarget != null && ownerTarget.isEntityAlive() && ownerTarget != this.rem
+                && (owner.ticksExisted - owner.getLastAttackedEntityTime()) < 60) {
+                this.hostile = ownerTarget;
+                return true;
+            }
+
+            // 3. Враждебный моб подошёл слишком близко к владельцу (в пределах 9 блоков)
+            List<EntityLivingBase> nearby = this.rem.world.getEntitiesWithinAABB(
+                EntityLivingBase.class,
+                owner.getEntityBoundingBox().grow(9.0D, 4.0D, 9.0D)
+            );
+            EntityLivingBase closest = null;
+            double bestDist = Double.MAX_VALUE;
+            for (EntityLivingBase entity : nearby) {
+                if (entity instanceof IMob && entity.isEntityAlive()) {
+                    double d = owner.getDistanceSq(entity);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        closest = entity;
+                    }
+                }
+            }
+            if (closest != null) {
+                this.hostile = closest;
+                return true;
+            }
+
+            return false;
+        }
+
+        @Override
+        public void startExecuting() {
+            this.taskOwner.setAttackTarget(this.hostile);
+            super.startExecuting();
+        }
+    }
+}
