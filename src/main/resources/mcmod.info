@@ -1,0 +1,12 @@
+[
+  {
+    "modid": "rezeromod",
+    "name": "Re:Zero Rem Mod",
+    "description": "Интерактивная Рем с плавными анимациями, режимом Они и ИИ-чатом.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "authorList": ["Rakhat"],
+    "credits": "Re:Zero",
+    "dependencies": []
+  }
+]
