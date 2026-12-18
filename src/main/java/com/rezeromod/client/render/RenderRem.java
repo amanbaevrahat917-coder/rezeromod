@@ -26,9 +26,9 @@ public class RenderRem extends RenderLiving<EntityRem> {
 
         float intimate = entityLiving.getSmoothIntimate(partialTicks);
         if (intimate > 0.001F) {
-            // Опускаем на пол и подтягиваем ближе к игроку (-Z), чтобы не улетала далеко
-            GlStateManager.translate(0.0F, 0.16F * intimate, -0.35F * intimate);
-            GlStateManager.rotate(90.0F * intimate, 1.0F, 0.0F, 0.0F);
+            // -0.65F подтягивает лежащее тело прямо под игрока
+            GlStateManager.translate(0.0F, 0.12F * intimate, -0.65F * intimate);
+            GlStateManager.rotate(-90.0F * intimate, 1.0F, 0.0F, 0.0F);
         }
     }
 
