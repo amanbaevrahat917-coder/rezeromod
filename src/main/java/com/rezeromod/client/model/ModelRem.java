@@ -109,48 +109,42 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotateAngleY = 0.25F * kiss;
         }
 
-        // 4. Интимная анимация (плавный ритм, наклон корпуса, приподнятый подбородок, лёгкая физика груди)
+        // 4. Анимация лёжа на полу (кнопка «Трахнуть»)
         if (intimate > 0.001F) {
-            float pulse = MathHelper.sin(ageInTicks * 0.65F);
-            float bounce = MathHelper.cos(ageInTicks * 0.65F);
+            float pulse = MathHelper.sin(ageInTicks * 0.72F);
+            float bounce = MathHelper.cos(ageInTicks * 0.72F);
 
-            float leanAngle = (0.34F + pulse * 0.08F) * intimate;
-            float hipShiftZ = pulse * 1.4F * intimate;
-            float bodyDropY = (1.6F + bounce * 0.55F) * intimate;
+            // Ритмичное смещение тела вдоль пола в такт движениям
+            float slideY = pulse * 1.6F * intimate;
+            this.bipedBody.rotationPointY += slideY;
+            this.bipedHead.rotationPointY += slideY;
+            this.bipedRightArm.rotationPointY += slideY;
+            this.bipedLeftArm.rotationPointY += slideY;
+            this.bipedRightLeg.rotationPointY += slideY;
+            this.bipedLeftLeg.rotationPointY += slideY;
 
-            float offsetZ = -MathHelper.sin(leanAngle) * 12.0F + hipShiftZ;
-            float offsetY = (1.0F - MathHelper.cos(leanAngle)) * 12.0F + bodyDropY;
+            // Лёгкий прогиб корпуса
+            this.bipedBody.rotateAngleX = (-0.08F + pulse * 0.06F) * intimate;
 
-            this.bipedBody.rotateAngleX += leanAngle;
-            this.bipedBody.rotationPointZ += offsetZ;
-            this.bipedBody.rotationPointY += offsetY;
+            // Ноги разведены в стороны и приподняты
+            this.bipedRightLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
+            this.bipedLeftLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
+            this.bipedRightLeg.rotateAngleZ = (0.48F + bounce * 0.05F) * intimate;
+            this.bipedLeftLeg.rotateAngleZ = (-0.48F - bounce * 0.05F) * intimate;
 
-            this.bipedHead.rotationPointZ += offsetZ;
-            this.bipedHead.rotationPointY += offsetY;
-            this.bipedRightArm.rotationPointZ += offsetZ;
-            this.bipedRightArm.rotationPointY += offsetY;
-            this.bipedLeftArm.rotationPointZ += offsetZ;
-            this.bipedLeftArm.rotationPointY += offsetY;
+            // Руки тянутся вверх/в стороны
+            this.bipedRightArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
+            this.bipedLeftArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
+            this.bipedRightArm.rotateAngleZ = 0.35F * intimate;
+            this.bipedLeftArm.rotateAngleZ = -0.35F * intimate;
 
-            this.bipedRightLeg.rotationPointY += bodyDropY * 0.45F;
-            this.bipedLeftLeg.rotationPointY += bodyDropY * 0.45F;
-            this.bipedRightLeg.rotateAngleX = -0.22F * intimate;
-            this.bipedLeftLeg.rotateAngleX = -0.22F * intimate;
-            this.bipedRightLeg.rotateAngleZ = 0.08F * intimate;
-            this.bipedLeftLeg.rotateAngleZ = -0.08F * intimate;
+            // Голова слегка запрокинута и покачивается из стороны в сторону
+            this.bipedHead.rotateAngleX = (-0.22F + pulse * 0.10F) * intimate;
+            this.bipedHead.rotateAngleY = (bounce * 0.18F) * intimate;
+            this.bipedHead.rotateAngleZ = (0.12F + pulse * 0.08F) * intimate;
 
-            // Голова слегка запрокинута назад и мягко покачивается
-            this.bipedHead.rotateAngleX = (this.bipedHead.rotateAngleX * (1.0F - intimate)) - (0.28F + pulse * 0.09F) * intimate;
-            this.bipedHead.rotateAngleZ += (0.14F + bounce * 0.06F) * intimate;
-
-            // Руки обнимают / тянутся вперёд
-            this.bipedRightArm.rotateAngleX = (-0.95F + pulse * 0.12F) * intimate;
-            this.bipedRightArm.rotateAngleY = -0.22F * intimate;
-            this.bipedLeftArm.rotateAngleX = (-0.95F + pulse * 0.12F) * intimate;
-            this.bipedLeftArm.rotateAngleY = 0.22F * intimate;
-
-            // Лёгкое покачивание груди в такт
-            this.bust.rotateAngleX = -0.35F + bounce * 0.12F * intimate;
+            // Покачивание груди в такт
+            this.bust.rotateAngleX = -0.35F + bounce * 0.16F * intimate;
         }
 
         // 5. Смущённый отвод головы и взгляда после действий
