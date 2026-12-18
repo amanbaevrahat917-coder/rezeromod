@@ -35,7 +35,7 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         this.oniHornModel.addBox(-0.4F, -4.0F, -0.4F, 1, 2, 1, -0.15F);
     }
 
-    @Override
+        @Override
     public void doRenderLayer(EntityRem rem, float limbSwing, float limbSwingAmount,
                               float partialTicks, float ageInTicks, float netHeadYaw, float headPitch, float scale) {
         if (rem.isInvisible()) return;
@@ -45,6 +45,7 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         float blush = rem.getSmoothBlush(partialTicks);
         float pat = rem.getSmoothPat(partialTicks);
         float kiss = rem.getSmoothKiss(partialTicks);
+        float intimate = rem.getSmoothIntimate(partialTicks);
         float shy = rem.getSmoothShy(partialTicks);
         float oni = rem.getSmoothOni(partialTicks);
 
@@ -56,15 +57,17 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         GlStateManager.enablePolygonOffset();
         GlStateManager.doPolygonOffset(-1.0F, -1.0F);
 
-        // 1. Плавный румянец
         if (blush > 0.02F) {
             this.renderer.bindTexture(this.blushTex);
-            GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, blush * 0.92F));
+            GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, blush * 0.95F));
             model.bipedHead.render(scale);
         }
 
-        // 2. Эмоции глаз: поцелуй -> поглаживание -> смущённый отвод взгляда
-        if (kiss > 0.22F) {
+        if (intimate > 0.20F) {
+            this.renderer.bindTexture(this.eyesKissTex);
+            GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, intimate * 1.45F));
+            model.bipedHead.render(scale);
+        } else if (kiss > 0.22F) {
             this.renderer.bindTexture(this.eyesKissTex);
             GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, kiss * 1.45F));
             model.bipedHead.render(scale);
@@ -81,7 +84,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GlStateManager.disablePolygonOffset();
 
-        // 3. Светящийся рог Они на лбу (плавно вырастает при входе в бой)
         if (oni > 0.02F) {
             GlStateManager.pushMatrix();
             model.bipedHead.postRender(scale);
@@ -101,7 +103,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
 
         GlStateManager.disableBlend();
     }
-
     @Override
     public boolean shouldCombineTextures() {
         return false;
