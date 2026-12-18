@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.entity.layers.LayerRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.IResource;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.MathHelper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -18,6 +19,9 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
 
     private final RenderRem renderer;
     private final ModelRenderer oniHornModel;
+    private final ModelRenderer maceHandle;
+    private final ModelRenderer maceChain;
+    private final ModelRenderer maceHead;
 
     private boolean initialized = false;
     private ResourceLocation blushTex;
@@ -29,13 +33,29 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
     public LayerRemFace(RenderRem renderer) {
         this.renderer = renderer;
         ModelRem model = (ModelRem) renderer.getMainModel();
+
+        // Рог Они
         this.oniHornModel = new ModelRenderer(model, 0, 0);
-        // Аккуратный рог Они: основание чуть шире, к вершине сужается
         this.oniHornModel.addBox(-0.6F, -2.5F, -0.6F, 1, 3, 1, 0.1F);
         this.oniHornModel.addBox(-0.4F, -4.0F, -0.4F, 1, 2, 1, -0.15F);
+
+        // Булава Рем (рукоять + цепь + шипастый шар)
+        this.maceHandle = new ModelRenderer(model, 0, 0);
+        this.maceHandle.addBox(-0.6F, -1.0F, -6.5F, 1, 1, 8, 0.15F);
+
+        this.maceChain = new ModelRenderer(model, 0, 0);
+        this.maceChain.addBox(-0.35F, -0.8F, -11.5F, 1, 1, 5, -0.15F);
+
+        this.maceHead = new ModelRenderer(model, 0, 0);
+        // Основной шар
+        this.maceHead.addBox(-2.2F, -2.7F, -16.0F, 4, 4, 4, 0.2F);
+        // Шипы по 6 сторонам
+        this.maceHead.addBox(-0.5F, -4.3F, -14.5F, 1, 7, 1, 0.0F);
+        this.maceHead.addBox(-3.8F, -1.2F, -14.5F, 7, 1, 1, 0.0F);
+        this.maceHead.addBox(-0.5F, -1.2F, -17.6F, 1, 1, 7, 0.0F);
     }
 
-        @Override
+    @Override
     public void doRenderLayer(EntityRem rem, float limbSwing, float limbSwingAmount,
                               float partialTicks, float ageInTicks, float netHeadYaw, float headPitch, float scale) {
         if (rem.isInvisible()) return;
@@ -84,7 +104,9 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GlStateManager.disablePolygonOffset();
 
+        // Рог Они и 3D-булава (моргенштерн) в бою
         if (oni > 0.02F) {
+            // 1. Рог на лбу
             GlStateManager.pushMatrix();
             model.bipedHead.postRender(scale);
             GlStateManager.translate(0.0F, -0.39F, -0.25F);
@@ -99,10 +121,33 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             GlStateManager.enableTexture2D();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.popMatrix();
+
+            // 2. Булава в правой руке (появляется и замахивается при атаке)
+            GlStateManager.pushMatrix();
+            model.bipedRightArm.postRender(scale);
+            GlStateManager.translate(-0.04F, 0.62F, -0.04F);
+            float swing = MathHelper.sin(rem.getSwingProgress(partialTicks) * (float) Math.PI);
+            GlStateManager.rotate(18.0F + swing * 55.0F, 1.0F, 0.0F, 0.0F);
+            GlStateManager.scale(oni, oni, oni);
+
+            GlStateManager.disableTexture2D();
+            // Тёмно-синяя металлическая рукоять
+            GlStateManager.color(0.22F, 0.25F, 0.34F, 1.0F);
+            this.maceHandle.render(scale);
+            // Цепь
+            GlStateManager.color(0.48F, 0.52F, 0.62F, 1.0F);
+            this.maceChain.render(scale);
+            // Стальной шипастый шар с лёгким голубым отливом
+            GlStateManager.color(0.76F, 0.84F, 0.96F, 1.0F);
+            this.maceHead.render(scale);
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+            GlStateManager.popMatrix();
         }
 
         GlStateManager.disableBlend();
     }
+
     @Override
     public boolean shouldCombineTextures() {
         return false;
@@ -139,7 +184,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             IResource res = Minecraft.getMinecraft().getResourceManager().getResource(RenderRem.REM_TEXTURE);
             BufferedImage img = ImageIO.read(res.getInputStream());
             if (img != null && img.getWidth() >= 64 && img.getHeight() >= 64) {
-                // Берём цвет переносицы/щеки со скина (масштабируем под любой размер скина)
                 int sx = (11 * img.getWidth()) / 64;
                 int sy = (13 * img.getHeight()) / 64;
                 int argb = img.getRGB(sx, sy);
@@ -149,16 +193,14 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             }
         } catch (Exception ignored) {
         }
-        return 0xFFFCE2D4; // Светлый аниме-оттенок кожи по умолчанию
+        return 0xFFFCE2D4;
     }
 
-    // 128x128: передняя сторона лица находится в x = 16..31, y = 16..31
     private BufferedImage createBlushImage() {
         BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         int softPink = 0xAAFF7DA0;
         int deepPink = 0xDDFF5C8A;
 
-        // Левая и правая щёчки
         for (int x = 17; x <= 21; x++) {
             img.setRGB(x, 26, softPink);
             img.setRGB(x, 27, (x == 18 || x == 20) ? deepPink : softPink);
@@ -170,19 +212,16 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         return img;
     }
 
-    // Милые закрытые улыбающиеся глазки (^ ^) для поглаживания
     private BufferedImage createPatEyesImage(int skin) {
         BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         int lash = 0xFF28223A;
         fillEyeSockets(img, skin);
 
-        // Левый глаз (^): дуга вверх
         img.setRGB(18, 25, lash);
         img.setRGB(19, 24, lash);
         img.setRGB(20, 24, lash);
         img.setRGB(21, 25, lash);
 
-        // Правый глаз (^): дуга вверх
         img.setRGB(26, 25, lash);
         img.setRGB(27, 24, lash);
         img.setRGB(28, 24, lash);
@@ -190,20 +229,17 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         return img;
     }
 
-    // Нежно сомкнутые реснички (︶ ︶) для поцелуя
     private BufferedImage createKissEyesImage(int skin) {
         BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         int lash = 0xFF28223A;
         int softLash = 0xAA3D3556;
         fillEyeSockets(img, skin);
 
-        // Левый глаз: мягкий изгиб вниз
         img.setRGB(18, 24, softLash);
         img.setRGB(19, 25, lash);
         img.setRGB(20, 25, lash);
         img.setRGB(21, 24, lash);
 
-        // Правый глаз: мягкий изгиб вниз
         img.setRGB(26, 24, lash);
         img.setRGB(27, 25, lash);
         img.setRGB(28, 25, lash);
@@ -211,7 +247,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         return img;
     }
 
-    // Смущённый взгляд в сторону (dir = -1 влево, 1 вправо)
     private BufferedImage createShyEyesImage(int skin, int dir) {
         BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         int white = 0xFFFDFDFF;
@@ -226,14 +261,12 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
     }
 
     private void drawShyEye(BufferedImage img, int startX, int dir, int white, int iris, int pupil, int lash) {
-        // Верхняя ресница
         for (int x = startX; x < startX + 4; x++) {
             img.setRGB(x, 22, lash);
             img.setRGB(x, 23, white);
             img.setRGB(x, 24, white);
             img.setRGB(x, 25, white);
         }
-        // Смещённая голубая радужка Рем
         int ix = (dir > 0) ? (startX + 2) : startX;
         img.setRGB(ix, 23, pupil);
         img.setRGB(ix + 1, 23, iris);
