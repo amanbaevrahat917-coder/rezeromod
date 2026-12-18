@@ -1,5 +1,6 @@
 package com.rezeromod;
 
+import com.rezeromod.command.CommandRem;
 import com.rezeromod.entity.EntityRem;
 import com.rezeromod.event.ModEventHandler;
 import com.rezeromod.network.ModNetwork;
@@ -9,6 +10,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.registry.EntityRegistry;
 
 @Mod(modid = ReZeroMod.MODID, name = ReZeroMod.NAME, version = ReZeroMod.VERSION)
@@ -46,5 +48,10 @@ public class ReZeroMod {
 
         MinecraftForge.EVENT_BUS.register(new ModEventHandler());
         proxy.preInit(event);
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new CommandRem());
     }
 }
