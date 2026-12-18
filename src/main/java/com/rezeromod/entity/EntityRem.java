@@ -1,7 +1,6 @@
 package com.rezeromod.entity;
 
 import com.rezeromod.ReZeroMod;
-import net.minecraft.init.SoundEvents;
 import com.rezeromod.ai.EntityAISubtleFollow;
 import com.rezeromod.client.ClientEvents;
 import net.minecraft.entity.Entity;
@@ -13,6 +12,7 @@ import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -168,16 +168,22 @@ public class EntityRem extends EntityCreature {
             int kiss = this.getKissTimer();
             if (kiss > 0) this.setKissTimer(kiss - 1);
 
-            // Полоска заполняется от 1 до 90, затем ждёт нажатия Shift от игрока
-                        int intimate = this.getIntimateTimer();
+            int intimate = this.getIntimateTimer();
             if (intimate > 0) {
+                EntityPlayer owner = this.getOwnerPlayer();
+                if (owner != null) {
+                    // Держим Рем ровно в твоих координатах, чтобы коллизия не отталкивала её
+                    this.setPosition(owner.posX, owner.posY, owner.posZ);
+                    this.motionX = 0.0D;
+                    this.motionZ = 0.0D;
+                }
+
                 // Звук чмокания в такт анимации (каждые 12 тиков)
                 if (this.ticksExisted % 12 == 0) {
                     float pitch = 1.25F + this.rand.nextFloat() * 0.25F;
                     this.playSound(SoundEvents.ENTITY_SLIME_SQUISH, 0.45F, pitch);
                 }
 
-                EntityPlayer owner = this.getOwnerPlayer();
                 if (intimate < INTIMATE_MAX) {
                     this.setIntimateTimer(intimate + 1);
                 } else if (owner != null && owner.isSneaking()) {
@@ -387,17 +393,14 @@ public class EntityRem extends EntityCreature {
     }
 
     private void startIntimate(EntityPlayer player) {
-        double rad = Math.toRadians(player.rotationYaw);
-        double tx = player.posX - Math.sin(rad) * 0.25D;
-        double tz = player.posZ + Math.cos(rad) * 0.25D;
-        this.setLocationAndAngles(tx, player.posY, tz, player.rotationYaw + 180.0F, 0.0F);
+        this.setLocationAndAngles(player.posX, player.posY, player.posZ, player.rotationYaw + 180.0F, 0.0F);
         this.renderYawOffset = player.rotationYaw + 180.0F;
         this.rotationYawHead = player.rotationYaw + 180.0F;
         this.getNavigator().clearPath();
 
         this.setPatTimer(0);
         this.setKissTimer(0);
-        this.setIntimateTimer(1); // Начинаем заполнять полоску с 1 до 90
+        this.setIntimateTimer(1);
         this.setShySide(this.rand.nextBoolean() ? 1 : -1);
         this.setLastAction(ACTION_INTIMATE);
         this.recentActionTimer = 800;
@@ -434,7 +437,6 @@ public class EntityRem extends EntityCreature {
         } else if (id == 10) {
             spawnHeartParticles(24);
         } else if (id == 11) {
-            // Полубелая вспышка экрана на 1 секунду и финальные сердечки
             ClientEvents.triggerWhiteFlash(1000L);
             spawnHeartParticles(28);
         } else if (id == 9) {
@@ -512,6 +514,18 @@ public class EntityRem extends EntityCreature {
     public float getSmoothBlush(float pt) { return this.prevBlushLevel + (this.blushLevel - this.prevBlushLevel) * pt; }
     public float getSmoothShy(float pt) { return this.prevShyWeight + (this.shyWeight - this.prevShyWeight) * pt; }
     public float getSmoothOni(float pt) { return this.prevOniWeight + (this.oniWeight - this.prevOniWeight) * pt; }
+
+    @Override
+    public boolean canBePushed() {
+        return this.getIntimateTimer() <= 0 && super.canBePushed();
+    }
+
+    @Override
+    protected void collideWithEntity(Entity entityIn) {
+        if (this.getIntimateTimer() <= 0) {
+            super.collideWithEntity(entityIn);
+        }
+    }
 
     @Override
     public void writeEntityToNBT(NBTTagCompound compound) {
