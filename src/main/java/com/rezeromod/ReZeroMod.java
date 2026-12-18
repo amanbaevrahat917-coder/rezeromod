@@ -2,6 +2,7 @@ package com.rezeromod;
 
 import com.rezeromod.entity.EntityRem;
 import com.rezeromod.event.ModEventHandler;
+import com.rezeromod.network.ModNetwork;
 import com.rezeromod.proxy.CommonProxy;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.MinecraftForge;
@@ -28,6 +29,7 @@ public class ReZeroMod {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         ModConfig.init(event.getSuggestedConfigurationFile());
+        ModNetwork.init();
 
         EntityRegistry.registerModEntity(
             new ResourceLocation(MODID, "rem"),
