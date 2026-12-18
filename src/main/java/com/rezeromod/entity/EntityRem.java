@@ -3,6 +3,8 @@ package com.rezeromod.entity;
 import com.rezeromod.ReZeroMod;
 import com.rezeromod.ai.EntityAISubtleFollow;
 import com.rezeromod.client.ClientEvents;
+import net.minecraft.block.BlockBed;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLivingBase;
@@ -12,6 +14,7 @@ import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.init.MobEffects;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -19,10 +22,13 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
@@ -44,6 +50,8 @@ public class EntityRem extends EntityCreature {
     private static final DataParameter<Boolean> ONI_MODE = EntityDataManager.createKey(EntityRem.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Integer> AFFECTION = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
     private static final DataParameter<Integer> LAST_ACTION = EntityDataManager.createKey(EntityRem.class, DataSerializers.VARINT);
+    private static final DataParameter<Boolean> SLEEPING = EntityDataManager.createKey(EntityRem.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> GUARDING = EntityDataManager.createKey(EntityRem.class, DataSerializers.BOOLEAN);
 
     public static final int ACTION_NONE = 0;
     public static final int ACTION_PAT = 1;
@@ -57,10 +65,13 @@ public class EntityRem extends EntityCreature {
     public float blushLevel, prevBlushLevel;
     public float shyWeight, prevShyWeight;
     public float oniWeight, prevOniWeight;
+    public float sleepWeight, prevSleepWeight;
 
     private UUID ownerUUID;
     private int oniCooldown = 0;
     private int recentActionTimer = 0;
+    private double sleepX, sleepY, sleepZ;
+    private float sleepYaw;
 
     public final LinkedList<String[]> chatMemory = new LinkedList<String[]>();
 
@@ -111,6 +122,8 @@ public class EntityRem extends EntityCreature {
         this.dataManager.register(ONI_MODE, false);
         this.dataManager.register(AFFECTION, 20);
         this.dataManager.register(LAST_ACTION, ACTION_NONE);
+        this.dataManager.register(SLEEPING, false);
+        this.dataManager.register(GUARDING, false);
     }
 
     @Override
@@ -172,13 +185,11 @@ public class EntityRem extends EntityCreature {
             if (intimate > 0) {
                 EntityPlayer owner = this.getOwnerPlayer();
                 if (owner != null) {
-                    // Держим Рем ровно в твоих координатах, чтобы коллизия не отталкивала её
                     this.setPosition(owner.posX, owner.posY, owner.posZ);
                     this.motionX = 0.0D;
                     this.motionZ = 0.0D;
                 }
 
-                // Звук чмокания в такт анимации (каждые 12 тиков)
                 if (this.ticksExisted % 12 == 0) {
                     float pitch = 1.25F + this.rand.nextFloat() * 0.25F;
                     this.playSound(SoundEvents.ENTITY_SLIME_SQUISH, 0.45F, pitch);
@@ -187,12 +198,28 @@ public class EntityRem extends EntityCreature {
                 if (intimate < INTIMATE_MAX) {
                     this.setIntimateTimer(intimate + 1);
                 } else if (owner != null && owner.isSneaking()) {
-                    // Игрок нажал Shift при полной полоске -> вспышка и встаём
                     this.setIntimateTimer(0);
                     this.setShyTimer(150);
                     this.setShySide(this.rand.nextBoolean() ? 1 : -1);
                     this.playSound(SoundEvents.ENTITY_PLAYER_SPLASH, 0.35F, 1.4F);
                     this.world.setEntityState(this, (byte) 11);
+                }
+            }
+
+            if (this.isSleepingInBed()) {
+                this.getNavigator().clearPath();
+                this.setPosition(this.sleepX, this.sleepY, this.sleepZ);
+                this.rotationYaw = this.sleepYaw;
+                this.renderYawOffset = this.sleepYaw;
+                this.rotationYawHead = this.sleepYaw;
+                this.motionX = 0.0D;
+                this.motionY = 0.0D;
+                this.motionZ = 0.0D;
+            } else if (this.isGuardingBed()) {
+                this.getNavigator().clearPath();
+                EntityPlayer owner = this.getOwnerPlayer();
+                if (owner != null) {
+                    this.faceEntity(owner, 30.0F, 30.0F);
                 }
             }
 
@@ -242,6 +269,7 @@ public class EntityRem extends EntityCreature {
             this.prevBlushLevel = this.blushLevel;
             this.prevShyWeight = this.shyWeight;
             this.prevOniWeight = this.oniWeight;
+            this.prevSleepWeight = this.sleepWeight;
 
             float targetPat = (this.getPatTimer() > 0) ? 1.0F : 0.0F;
             this.patWeight += (targetPat - this.patWeight) * 0.18F;
@@ -252,13 +280,17 @@ public class EntityRem extends EntityCreature {
             float targetIntimate = (this.getIntimateTimer() > 0) ? 1.0F : 0.0F;
             this.intimateWeight += (targetIntimate - this.intimateWeight) * 0.16F;
 
+            float targetSleep = this.isSleepingInBed() ? 1.0F : 0.0F;
+            this.sleepWeight += (targetSleep - this.sleepWeight) * 0.14F;
+
             boolean isIntense = this.getKissTimer() > 0
                 || this.getIntimateTimer() > 0
                 || ((this.getLastAction() == ACTION_KISS || this.getLastAction() == ACTION_INTIMATE) && this.getShyTimer() > 0);
             boolean shouldBlush = this.getPatTimer() > 0
                 || this.getKissTimer() > 0
                 || this.getIntimateTimer() > 0
-                || this.getShyTimer() > 0;
+                || this.getShyTimer() > 0
+                || this.isSleepingInBed();
             float targetBlush = !shouldBlush ? 0.0F : (isIntense ? 1.0F : 0.68F);
             float blushSpeed = shouldBlush ? 0.14F : 0.025F;
             this.blushLevel += (targetBlush - this.blushLevel) * blushSpeed;
@@ -274,6 +306,10 @@ public class EntityRem extends EntityCreature {
 
             if (this.getIntimateTimer() > 0 && this.ticksExisted % 8 == 0) {
                 spawnHeartParticles(3);
+            }
+
+            if (this.isSleepingInBed() && this.ticksExisted % 35 == 0) {
+                spawnHeartParticles(1);
             }
 
             if (this.isOniMode() && this.rand.nextInt(4) == 0) {
@@ -410,6 +446,82 @@ public class EntityRem extends EntityCreature {
         this.world.setEntityState(this, (byte) 10);
     }
 
+    public void onOwnerSleep(EntityPlayer player, BlockPos bedPos) {
+        this.ownerUUID = player.getUniqueID();
+        this.getNavigator().clearPath();
+
+        if (this.getAffection() < 50) {
+            this.setGuardingBed(true);
+            this.setSleepingInBed(false);
+            this.faceEntity(player, 180.0F, 180.0F);
+            player.sendMessage(new TextComponentString("§b[Рем]§f Спокойной ночи. Рем постоит рядом и поохраняет ваш сон."));
+            return;
+        }
+
+        IBlockState state = this.world.getBlockState(bedPos);
+        EnumFacing facing = EnumFacing.SOUTH;
+        if (state.getBlock() instanceof BlockBed) {
+            facing = state.getValue(BlockBed.FACING);
+        }
+
+        BlockPos secondBed = null;
+        for (EnumFacing dir : EnumFacing.HORIZONTALS) {
+            BlockPos check = bedPos.offset(dir);
+            if (this.world.getBlockState(check).getBlock() instanceof BlockBed) {
+                if (dir != facing && dir != facing.getOpposite()) {
+                    secondBed = check;
+                    break;
+                }
+            }
+        }
+
+        if (secondBed != null) {
+            this.sleepX = secondBed.getX() + 0.5D;
+            this.sleepY = secondBed.getY() + 0.56D;
+            this.sleepZ = secondBed.getZ() + 0.5D;
+        } else {
+            EnumFacing side = facing.rotateY();
+            this.sleepX = bedPos.getX() + 0.5D + side.getFrontOffsetX() * 0.42D;
+            this.sleepY = bedPos.getY() + 0.56D;
+            this.sleepZ = bedPos.getZ() + 0.5D + side.getFrontOffsetZ() * 0.42D;
+        }
+
+        this.sleepYaw = facing.getHorizontalAngle();
+        this.setSleepingInBed(true);
+        this.setGuardingBed(false);
+        this.setPosition(this.sleepX, this.sleepY, this.sleepZ);
+
+        player.sendMessage(new TextComponentString("§b[Рем]§f Можно Рем ляжет рядом?.. Спокойной ночи."));
+    }
+
+    public void onOwnerWakeUp(EntityPlayer player, boolean sleptThroughNight) {
+        if (!this.isSleepingInBed() && !this.isGuardingBed()) return;
+
+        boolean wasSleeping = this.isSleepingInBed();
+        this.setSleepingInBed(false);
+        this.setGuardingBed(false);
+
+        if (sleptThroughNight) {
+            this.addAffection(5);
+            player.addPotionEffect(new PotionEffect(MobEffects.ABSORPTION, 2400, 0));
+            player.addPotionEffect(new PotionEffect(MobEffects.REGENERATION, 600, 0));
+
+            if (this.rand.nextFloat() < 0.30F) {
+                Item[] breakfast = { Items.COOKIE, Items.APPLE, Items.BREAD };
+                ItemStack food = new ItemStack(breakfast[this.rand.nextInt(breakfast.length)], 1);
+                if (!player.inventory.addItemStackToInventory(food)) {
+                    player.dropItem(food, false);
+                }
+                player.sendMessage(new TextComponentString("§b[Рем]§f Доброе утро! Рем уже успела приготовить вам небольшой завтрак."));
+            } else if (wasSleeping) {
+                player.sendMessage(new TextComponentString("§b[Рем]§f Доброе утро! Рядом с вами Рем спалось так спокойно..."));
+            } else {
+                player.sendMessage(new TextComponentString("§b[Рем]§f Доброе утро! Ночь прошла спокойно, Рем присматривала за вами."));
+            }
+            this.world.setEntityState(this, (byte) 7);
+        }
+    }
+
     @Override
     public boolean attackEntityAsMob(Entity entityIn) {
         float damage = (float) this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
@@ -508,21 +620,28 @@ public class EntityRem extends EntityCreature {
     public int getLastAction() { return this.dataManager.get(LAST_ACTION); }
     public void setLastAction(int v) { this.dataManager.set(LAST_ACTION, v); }
 
+    public boolean isSleepingInBed() { return this.dataManager.get(SLEEPING); }
+    public void setSleepingInBed(boolean v) { this.dataManager.set(SLEEPING, v); }
+
+    public boolean isGuardingBed() { return this.dataManager.get(GUARDING); }
+    public void setGuardingBed(boolean v) { this.dataManager.set(GUARDING, v); }
+
     public float getSmoothPat(float pt) { return this.prevPatWeight + (this.patWeight - this.prevPatWeight) * pt; }
     public float getSmoothKiss(float pt) { return this.prevKissWeight + (this.kissWeight - this.prevKissWeight) * pt; }
     public float getSmoothIntimate(float pt) { return this.prevIntimateWeight + (this.intimateWeight - this.prevIntimateWeight) * pt; }
     public float getSmoothBlush(float pt) { return this.prevBlushLevel + (this.blushLevel - this.prevBlushLevel) * pt; }
     public float getSmoothShy(float pt) { return this.prevShyWeight + (this.shyWeight - this.prevShyWeight) * pt; }
     public float getSmoothOni(float pt) { return this.prevOniWeight + (this.oniWeight - this.prevOniWeight) * pt; }
+    public float getSmoothSleep(float pt) { return this.prevSleepWeight + (this.sleepWeight - this.prevSleepWeight) * pt; }
 
     @Override
     public boolean canBePushed() {
-        return this.getIntimateTimer() <= 0 && super.canBePushed();
+        return this.getIntimateTimer() <= 0 && !this.isSleepingInBed() && super.canBePushed();
     }
 
     @Override
     protected void collideWithEntity(Entity entityIn) {
-        if (this.getIntimateTimer() <= 0) {
+        if (this.getIntimateTimer() <= 0 && !this.isSleepingInBed()) {
             super.collideWithEntity(entityIn);
         }
     }
