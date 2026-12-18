@@ -481,9 +481,10 @@ public class EntityRem extends EntityCreature {
             this.sleepZ = secondBed.getZ() + 0.5D;
         } else {
             EnumFacing side = facing.rotateY();
-            this.sleepX = bedPos.getX() + 0.5D + side.getFrontOffsetX() * 0.42D;
+            this.sleepX = bedPos.getX() + 0.5D + side.getXOffset() * 0.42D;
             this.sleepY = bedPos.getY() + 0.56D;
-            this.sleepZ = bedPos.getZ() + 0.5D + side.getFrontOffsetZ() * 0.42D;
+            this.sleepZ = bedPos.getZ() + 0.5D + side.getZOffset() * 0.42D;
+
         }
 
         this.sleepYaw = facing.getHorizontalAngle();
