@@ -1,6 +1,7 @@
 package com.rezeromod.entity;
 
 import com.rezeromod.ReZeroMod;
+import net.minecraft.init.SoundEvents;
 import com.rezeromod.ai.EntityAISubtleFollow;
 import com.rezeromod.client.ClientEvents;
 import net.minecraft.entity.Entity;
@@ -168,8 +169,14 @@ public class EntityRem extends EntityCreature {
             if (kiss > 0) this.setKissTimer(kiss - 1);
 
             // Полоска заполняется от 1 до 90, затем ждёт нажатия Shift от игрока
-            int intimate = this.getIntimateTimer();
+                        int intimate = this.getIntimateTimer();
             if (intimate > 0) {
+                // Звук чмокания в такт анимации (каждые 12 тиков)
+                if (this.ticksExisted % 12 == 0) {
+                    float pitch = 1.25F + this.rand.nextFloat() * 0.25F;
+                    this.playSound(SoundEvents.ENTITY_SLIME_SQUISH, 0.45F, pitch);
+                }
+
                 EntityPlayer owner = this.getOwnerPlayer();
                 if (intimate < INTIMATE_MAX) {
                     this.setIntimateTimer(intimate + 1);
@@ -178,6 +185,7 @@ public class EntityRem extends EntityCreature {
                     this.setIntimateTimer(0);
                     this.setShyTimer(150);
                     this.setShySide(this.rand.nextBoolean() ? 1 : -1);
+                    this.playSound(SoundEvents.ENTITY_PLAYER_SPLASH, 0.35F, 1.4F);
                     this.world.setEntityState(this, (byte) 11);
                 }
             }
