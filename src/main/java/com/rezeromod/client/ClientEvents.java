@@ -3,6 +3,8 @@ package com.rezeromod.client;
 import com.rezeromod.ModConfig;
 import com.rezeromod.entity.EntityRem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderPlayer;
@@ -11,6 +13,7 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.FOVUpdateEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderSpecificHandEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
@@ -34,7 +37,48 @@ public class ClientEvents {
         return null;
     }
 
-    // 1. Анимация руки игрока при поглаживании
+    // 1. Белая полоска прогресса на экране (как в Jenny Mod)
+    @SubscribeEvent
+    public void onRenderOverlay(RenderGameOverlayEvent.Post event) {
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
+
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null) return;
+
+        EntityRem rem = findActiveRem(mc.player);
+        if (rem == null) return;
+
+        int timer = rem.getIntimateTimer();
+        if (timer <= 0 && rem.intimateWeight <= 0.05F) return;
+
+        float pt = event.getPartialTicks();
+        float smoothTimer = Math.max(0.0F, timer - pt);
+        float progress = MathHelper.clamp(1.0F - (smoothTimer / 90.0F), 0.0F, 1.0F);
+
+        ScaledResolution sr = new ScaledResolution(mc);
+        int barWidth = 144;
+        int barHeight = 8;
+        int x = (sr.getScaledWidth() - barWidth) / 2;
+        int y = sr.getScaledHeight() - 56;
+
+        GlStateManager.pushMatrix();
+        GlStateManager.enableBlend();
+
+        // Тёмная рамка
+        Gui.drawRect(x - 2, y - 2, x + barWidth + 2, y + barHeight + 2, 0xCC101014);
+        // Полупрозрачный фон полоски
+        Gui.drawRect(x, y, x + barWidth, y + barHeight, 0x44FFFFFF);
+        // Заполняющаяся белая полоска
+        int fillWidth = (int) (barWidth * progress);
+        if (fillWidth > 0) {
+            Gui.drawRect(x, y, x + fillWidth, y + barHeight, 0xFFFFFFFF);
+        }
+
+        GlStateManager.disableBlend();
+        GlStateManager.popMatrix();
+    }
+
+    // 2. Анимация руки игрока при поглаживании
     @SubscribeEvent
     public void onRenderHand(RenderSpecificHandEvent event) {
         if (event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()) return;
@@ -78,7 +122,7 @@ public class ClientEvents {
         GlStateManager.popMatrix();
     }
 
-    // 2. Зум камеры
+    // 3. Зум камеры
     @SubscribeEvent
     public void onFovUpdate(FOVUpdateEvent event) {
         if (!ModConfig.kissCameraZoom) return;
@@ -95,11 +139,11 @@ public class ClientEvents {
         if (kiss > 0.01F) {
             event.setNewfov(event.getFov() * (1.0F - 0.18F * kiss));
         } else if (intimate > 0.01F) {
-            event.setNewfov(event.getFov() * (1.0F - 0.15F * intimate));
+            event.setNewfov(event.getFov() * (1.0F - 0.12F * intimate));
         }
     }
 
-    // 3. Позиция и наводка камеры (поглаживание / поцелуй / лёжа на полу)
+    // 4. Позиция и наводка камеры
     @SubscribeEvent
     public void onCameraSetup(EntityViewRenderEvent.CameraSetup event) {
         if (!ModConfig.kissCameraZoom) return;
@@ -117,7 +161,7 @@ public class ClientEvents {
         float weight = Math.max(kiss, Math.max(pat * 0.55F, intimate * 0.85F));
         if (weight <= 0.01F) return;
 
-        double targetHeight = (intimate > 0.1F) ? 0.35D : ((pat > kiss) ? 1.62D : 1.42D);
+        double targetHeight = (intimate > 0.1F) ? 0.30D : ((pat > kiss) ? 1.62D : 1.42D);
         double dx = rem.posX - mc.player.posX;
         double dz = rem.posZ - mc.player.posZ;
         double dy = (rem.posY + targetHeight) - (mc.player.posY + mc.player.getEyeHeight());
@@ -137,8 +181,7 @@ public class ClientEvents {
             GlStateManager.translate(0.0F, -0.06F * kiss, 0.42F * kiss);
         } else if (intimate > 0.01F) {
             float pulse = MathHelper.sin((rem.ticksExisted + pt) * 0.72F);
-            // Опускаем камеру ниже к лежащей Рем и добавляем ритмичное движение вперёд-назад
-            GlStateManager.translate(0.0F, 0.55F * intimate + pulse * 0.04F * intimate, (0.35F + pulse * 0.14F) * intimate);
+            GlStateManager.translate(0.0F, 0.45F * intimate + pulse * 0.04F * intimate, (0.28F + pulse * 0.12F) * intimate);
         }
     }
 }
