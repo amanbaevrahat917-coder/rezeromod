@@ -2,6 +2,7 @@ package com.rezeromod.entity;
 
 import com.rezeromod.ReZeroMod;
 import com.rezeromod.ai.EntityAISubtleFollow;
+import com.rezeromod.client.ClientEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLivingBase;
@@ -47,8 +48,8 @@ public class EntityRem extends EntityCreature {
     public static final int ACTION_PAT = 1;
     public static final int ACTION_KISS = 2;
     public static final int ACTION_INTIMATE = 3;
+    public static final int INTIMATE_MAX = 90;
 
-    // Плавные клиентские веса (60+ FPS)
     public float patWeight, prevPatWeight;
     public float kissWeight, prevKissWeight;
     public float intimateWeight, prevIntimateWeight;
@@ -166,8 +167,20 @@ public class EntityRem extends EntityCreature {
             int kiss = this.getKissTimer();
             if (kiss > 0) this.setKissTimer(kiss - 1);
 
+            // Полоска заполняется от 1 до 90, затем ждёт нажатия Shift от игрока
             int intimate = this.getIntimateTimer();
-            if (intimate > 0) this.setIntimateTimer(intimate - 1);
+            if (intimate > 0) {
+                EntityPlayer owner = this.getOwnerPlayer();
+                if (intimate < INTIMATE_MAX) {
+                    this.setIntimateTimer(intimate + 1);
+                } else if (owner != null && owner.isSneaking()) {
+                    // Игрок нажал Shift при полной полоске -> вспышка и встаём
+                    this.setIntimateTimer(0);
+                    this.setShyTimer(150);
+                    this.setShySide(this.rand.nextBoolean() ? 1 : -1);
+                    this.world.setEntityState(this, (byte) 11);
+                }
+            }
 
             int shy = this.getShyTimer();
             if (shy > 0) this.setShyTimer(shy - 1);
@@ -182,7 +195,7 @@ public class EntityRem extends EntityCreature {
             if (pat > 0 || kiss > 0 || intimate > 0) {
                 this.getNavigator().clearPath();
                 EntityPlayer owner = this.getOwnerPlayer();
-                if (owner != null && this.getDistanceSq(owner) < 16.0D) {
+                if (owner != null && this.getDistanceSq(owner) < 16.0D && intimate == 0) {
                     this.faceEntity(owner, 30.0F, 30.0F);
                 }
             }
@@ -269,7 +282,6 @@ public class EntityRem extends EntityCreature {
 
         ItemStack held = player.getHeldItem(hand);
 
-        // Подарки срабатывают сразу
         if (!held.isEmpty() && isGiftItem(held)) {
             if (!this.world.isRemote) {
                 this.ownerUUID = player.getUniqueID();
@@ -286,7 +298,6 @@ public class EntityRem extends EntityCreature {
             return EnumActionResult.SUCCESS;
         }
 
-        // Пустая рука открывает меню выбора действий
         if (held.isEmpty()) {
             if (this.world.isRemote) {
                 ReZeroMod.proxy.openRemGui(this);
@@ -299,7 +310,6 @@ public class EntityRem extends EntityCreature {
         return super.applyPlayerInteraction(player, vec, hand);
     }
 
-    // Вызывается сервером после нажатия кнопки в GUI
     public void performAction(EntityPlayer player, int action) {
         this.ownerUUID = player.getUniqueID();
         if (action == ACTION_PAT) {
@@ -320,7 +330,6 @@ public class EntityRem extends EntityCreature {
             || item == Item.getItemFromBlock(Blocks.YELLOW_FLOWER);
     }
 
-    // Плавно ставит Рем прямо перед игроком на нужную дистанцию, чтобы рука/губы дотягивались
     private void moveCloserToPlayer(EntityPlayer player, double targetDist) {
         double dx = this.posX - player.posX;
         double dz = this.posZ - player.posZ;
@@ -370,14 +379,17 @@ public class EntityRem extends EntityCreature {
     }
 
     private void startIntimate(EntityPlayer player) {
-        this.moveCloserToPlayer(player, 0.55D);
-        this.faceEntity(player, 180.0F, 180.0F);
+        double rad = Math.toRadians(player.rotationYaw);
+        double tx = player.posX - Math.sin(rad) * 0.25D;
+        double tz = player.posZ + Math.cos(rad) * 0.25D;
+        this.setLocationAndAngles(tx, player.posY, tz, player.rotationYaw + 180.0F, 0.0F);
+        this.renderYawOffset = player.rotationYaw + 180.0F;
+        this.rotationYawHead = player.rotationYaw + 180.0F;
         this.getNavigator().clearPath();
 
         this.setPatTimer(0);
         this.setKissTimer(0);
-        this.setIntimateTimer(90);
-        this.setShyTimer(150);
+        this.setIntimateTimer(1); // Начинаем заполнять полоску с 1 до 90
         this.setShySide(this.rand.nextBoolean() ? 1 : -1);
         this.setLastAction(ACTION_INTIMATE);
         this.recentActionTimer = 800;
@@ -413,6 +425,10 @@ public class EntityRem extends EntityCreature {
             spawnHeartParticles(16);
         } else if (id == 10) {
             spawnHeartParticles(24);
+        } else if (id == 11) {
+            // Полубелая вспышка экрана на 1 секунду и финальные сердечки
+            ClientEvents.triggerWhiteFlash(1000L);
+            spawnHeartParticles(28);
         } else if (id == 9) {
             for (int i = 0; i < 14; i++) {
                 this.world.spawnParticle(
