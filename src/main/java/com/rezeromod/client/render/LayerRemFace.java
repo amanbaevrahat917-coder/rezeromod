@@ -47,9 +47,7 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         this.maceChain.addBox(-0.35F, -0.8F, -11.5F, 1, 1, 5, -0.15F);
 
         this.maceHead = new ModelRenderer(model, 0, 0);
-        // Основной шар
         this.maceHead.addBox(-2.2F, -2.7F, -16.0F, 4, 4, 4, 0.2F);
-        // Шипы по 6 сторонам
         this.maceHead.addBox(-0.5F, -4.3F, -14.5F, 1, 7, 1, 0.0F);
         this.maceHead.addBox(-3.8F, -1.2F, -14.5F, 7, 1, 1, 0.0F);
         this.maceHead.addBox(-0.5F, -1.2F, -17.6F, 1, 1, 7, 0.0F);
@@ -66,6 +64,7 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
         float pat = rem.getSmoothPat(partialTicks);
         float kiss = rem.getSmoothKiss(partialTicks);
         float intimate = rem.getSmoothIntimate(partialTicks);
+        float sleep = rem.getSmoothSleep(partialTicks);
         float shy = rem.getSmoothShy(partialTicks);
         float oni = rem.getSmoothOni(partialTicks);
 
@@ -83,9 +82,9 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             model.bipedHead.render(scale);
         }
 
-        if (intimate > 0.20F) {
+        if (intimate > 0.20F || sleep > 0.20F) {
             this.renderer.bindTexture(this.eyesKissTex);
-            GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, intimate * 1.45F));
+            GlStateManager.color(1.0F, 1.0F, 1.0F, Math.min(1.0F, Math.max(intimate, sleep) * 1.45F));
             model.bipedHead.render(scale);
         } else if (kiss > 0.22F) {
             this.renderer.bindTexture(this.eyesKissTex);
@@ -106,7 +105,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
 
         // Рог Они и 3D-булава (моргенштерн) в бою
         if (oni > 0.02F) {
-            // 1. Рог на лбу
             GlStateManager.pushMatrix();
             model.bipedHead.postRender(scale);
             GlStateManager.translate(0.0F, -0.39F, -0.25F);
@@ -122,7 +120,6 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.popMatrix();
 
-            // 2. Булава в правой руке (появляется и замахивается при атаке)
             GlStateManager.pushMatrix();
             model.bipedRightArm.postRender(scale);
             GlStateManager.translate(-0.04F, 0.62F, -0.04F);
@@ -131,13 +128,10 @@ public class LayerRemFace implements LayerRenderer<EntityRem> {
             GlStateManager.scale(oni, oni, oni);
 
             GlStateManager.disableTexture2D();
-            // Тёмно-синяя металлическая рукоять
             GlStateManager.color(0.22F, 0.25F, 0.34F, 1.0F);
             this.maceHandle.render(scale);
-            // Цепь
             GlStateManager.color(0.48F, 0.52F, 0.62F, 1.0F);
             this.maceChain.render(scale);
-            // Стальной шипастый шар с лёгким голубым отливом
             GlStateManager.color(0.76F, 0.84F, 0.96F, 1.0F);
             this.maceHead.render(scale);
             GlStateManager.enableTexture2D();
