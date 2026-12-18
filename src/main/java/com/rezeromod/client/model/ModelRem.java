@@ -41,13 +41,11 @@ public class ModelRem extends ModelPlayer {
 
         super.setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor, entityIn);
 
-        // Сбрасываем углы, которые Minecraft 1.12.2 не обнуляет сам (фикс вращения головы)
         this.bipedHead.rotateAngleZ = 0.0F;
         this.bipedBody.rotateAngleX = 0.0F;
         this.bipedRightLeg.rotateAngleZ = 0.0F;
         this.bipedLeftLeg.rotateAngleZ = 0.0F;
 
-        // Ограничиваем поворот шеи естественными пределами, чтобы не выворачивалась назад
         this.bipedHead.rotateAngleY = MathHelper.clamp(this.bipedHead.rotateAngleY, -1.1F, 1.1F);
         this.bipedHead.rotateAngleX = MathHelper.clamp(this.bipedHead.rotateAngleX, -0.8F, 0.8F);
 
@@ -57,6 +55,7 @@ public class ModelRem extends ModelPlayer {
         float pat = rem.getSmoothPat(this.partialTicks);
         float kiss = rem.getSmoothKiss(this.partialTicks);
         float intimate = rem.getSmoothIntimate(this.partialTicks);
+        float sleep = rem.getSmoothSleep(this.partialTicks);
         float shy = rem.getSmoothShy(this.partialTicks);
 
         // 1. Живое дыхание
@@ -119,39 +118,59 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotateAngleY = 0.25F * kiss;
         }
 
-        // 4. Анимация лёжа на полу
+        // 4. Анимация лёжа под игроком
         if (intimate > 0.001F) {
-            float pulse = MathHelper.sin(ageInTicks * 0.72F);
-            float bounce = MathHelper.cos(ageInTicks * 0.72F);
+            float pulse = MathHelper.sin(ageInTicks * 0.52F);
+            float bounce = MathHelper.cos(ageInTicks * 0.52F);
 
-            float slideY = pulse * 1.6F * intimate;
-            this.bipedBody.rotationPointY += slideY;
-            this.bipedHead.rotationPointY += slideY;
-            this.bipedRightArm.rotationPointY += slideY;
-            this.bipedLeftArm.rotationPointY += slideY;
-            this.bipedRightLeg.rotationPointY += slideY;
-            this.bipedLeftLeg.rotationPointY += slideY;
+            float slide = pulse * 0.9F * intimate;
+            this.bipedBody.rotationPointY += slide;
+            this.bipedHead.rotationPointY += slide;
+            this.bipedRightArm.rotationPointY += slide;
+            this.bipedLeftArm.rotationPointY += slide;
+            this.bipedRightLeg.rotationPointY += slide;
+            this.bipedLeftLeg.rotationPointY += slide;
 
-            this.bipedBody.rotateAngleX = (-0.08F + pulse * 0.06F) * intimate;
+            this.bipedBody.rotateAngleX = (0.04F + pulse * 0.04F) * intimate;
 
-            this.bipedRightLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
-            this.bipedLeftLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
-            this.bipedRightLeg.rotateAngleZ = (0.48F + bounce * 0.05F) * intimate;
-            this.bipedLeftLeg.rotateAngleZ = (-0.48F - bounce * 0.05F) * intimate;
+            this.bipedRightLeg.rotateAngleX = (-0.35F + pulse * 0.08F) * intimate;
+            this.bipedLeftLeg.rotateAngleX = (-0.35F + pulse * 0.08F) * intimate;
+            this.bipedRightLeg.rotateAngleZ = (0.55F + bounce * 0.04F) * intimate;
+            this.bipedLeftLeg.rotateAngleZ = (-0.55F - bounce * 0.04F) * intimate;
 
-            this.bipedRightArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
-            this.bipedLeftArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
-            this.bipedRightArm.rotateAngleZ = 0.35F * intimate;
-            this.bipedLeftArm.rotateAngleZ = -0.35F * intimate;
+            this.bipedRightArm.rotateAngleX = (-0.85F + pulse * 0.08F) * intimate;
+            this.bipedLeftArm.rotateAngleX = (-0.85F + pulse * 0.08F) * intimate;
+            this.bipedRightArm.rotateAngleZ = 0.45F * intimate;
+            this.bipedLeftArm.rotateAngleZ = -0.45F * intimate;
 
-            this.bipedHead.rotateAngleX = (-0.22F + pulse * 0.10F) * intimate;
-            this.bipedHead.rotateAngleY = (bounce * 0.18F) * intimate;
-            this.bipedHead.rotateAngleZ = (0.12F + pulse * 0.08F) * intimate;
+            this.bipedHead.rotateAngleX = (0.18F + pulse * 0.06F) * intimate;
+            this.bipedHead.rotateAngleY = (bounce * 0.14F) * intimate;
+            this.bipedHead.rotateAngleZ = (0.10F + pulse * 0.05F) * intimate;
 
-            this.bust.rotateAngleX = -0.35F + bounce * 0.16F * intimate;
+            this.bust.rotateAngleX = -0.35F + bounce * 0.14F * intimate;
         }
 
-        // 5. Смущённый отвод головы и взгляда после действий
+        // 4.5 Сонная поза и медленное дыхание
+        if (sleep > 0.001F) {
+            float slowBreath = MathHelper.sin(ageInTicks * 0.05F);
+            this.bipedHead.rotateAngleX = 0.08F * sleep;
+            this.bipedHead.rotateAngleY = 0.25F * sleep;
+            this.bipedHead.rotateAngleZ = 0.10F * sleep;
+
+            this.bipedRightArm.rotateAngleX = (-0.25F + slowBreath * 0.04F) * sleep;
+            this.bipedLeftArm.rotateAngleX = (-0.25F + slowBreath * 0.04F) * sleep;
+            this.bipedRightArm.rotateAngleZ = 0.12F * sleep;
+            this.bipedLeftArm.rotateAngleZ = -0.12F * sleep;
+
+            this.bipedRightLeg.rotateAngleX = 0.0F;
+            this.bipedLeftLeg.rotateAngleX = 0.0F;
+            this.bipedRightLeg.rotateAngleZ = 0.05F * sleep;
+            this.bipedLeftLeg.rotateAngleZ = -0.05F * sleep;
+
+            this.bust.rotateAngleX = -0.35F + slowBreath * 0.06F * sleep;
+        }
+
+        // 5. Смущённый отвод головы после действий
         if (shy > 0.001F) {
             int side = rem.getShySide();
             this.bipedHead.rotateAngleY += side * 0.48F * shy;
