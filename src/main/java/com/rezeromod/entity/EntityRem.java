@@ -370,7 +370,7 @@ public class EntityRem extends EntityCreature {
     }
 
     private void startIntimate(EntityPlayer player) {
-        this.moveCloserToPlayer(player, 0.85D);
+        this.moveCloserToPlayer(player, 0.55D);
         this.faceEntity(player, 180.0F, 180.0F);
         this.getNavigator().clearPath();
 
