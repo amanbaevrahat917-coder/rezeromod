@@ -320,7 +320,20 @@ public class EntityRem extends EntityCreature {
             || item == Item.getItemFromBlock(Blocks.YELLOW_FLOWER);
     }
 
+    // Плавно ставит Рем прямо перед игроком на нужную дистанцию, чтобы рука/губы дотягивались
+    private void moveCloserToPlayer(EntityPlayer player, double targetDist) {
+        double dx = this.posX - player.posX;
+        double dz = this.posZ - player.posZ;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist > targetDist && dist > 0.05D) {
+            double nx = player.posX + (dx / dist) * targetDist;
+            double nz = player.posZ + (dz / dist) * targetDist;
+            this.setPosition(nx, this.posY, nz);
+        }
+    }
+
     private void startHeadPat(EntityPlayer player) {
+        this.moveCloserToPlayer(player, 1.05D);
         this.faceEntity(player, 180.0F, 180.0F);
         this.getNavigator().clearPath();
 
@@ -339,6 +352,7 @@ public class EntityRem extends EntityCreature {
     }
 
     private void startKiss(EntityPlayer player) {
+        this.moveCloserToPlayer(player, 0.85D);
         this.faceEntity(player, 180.0F, 180.0F);
         this.getNavigator().clearPath();
 
@@ -356,12 +370,13 @@ public class EntityRem extends EntityCreature {
     }
 
     private void startIntimate(EntityPlayer player) {
+        this.moveCloserToPlayer(player, 0.85D);
         this.faceEntity(player, 180.0F, 180.0F);
         this.getNavigator().clearPath();
 
         this.setPatTimer(0);
         this.setKissTimer(0);
-        this.setIntimateTimer(90); // 4.5 секунды плавной анимации
+        this.setIntimateTimer(90);
         this.setShyTimer(150);
         this.setShySide(this.rand.nextBoolean() ? 1 : -1);
         this.setLastAction(ACTION_INTIMATE);
