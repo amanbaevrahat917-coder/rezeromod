@@ -13,10 +13,8 @@ public class ModelRem extends ModelPlayer {
     private float partialTicks;
 
     public ModelRem() {
-        // true = тонкие женские руки (3 пикселя) + все вторые слои скина 64x64
         super(0.0F, true);
 
-        // Аккуратная 3D-грудь, привязанная к торсу (движется вместе с наклоном корпуса)
         this.bust = new ModelRenderer(this, 19, 21);
         this.bust.addBox(-3.0F, 0.0F, -2.2F, 6, 3, 2, 0.15F);
         this.bust.setRotationPoint(0.0F, 2.2F, -1.8F);
@@ -34,11 +32,12 @@ public class ModelRem extends ModelPlayer {
     @Override
     public void setRotationAngles(float limbSwing, float limbSwingAmount, float ageInTicks,
                                   float netHeadYaw, float headPitch, float scaleFactor, Entity entityIn) {
-        // Сброс опорных точек перед расчётом нового кадра
         this.bipedHead.setRotationPoint(0.0F, 0.0F, 0.0F);
         this.bipedBody.setRotationPoint(0.0F, 0.0F, 0.0F);
         this.bipedRightArm.setRotationPoint(-5.0F, 2.5F, 0.0F);
         this.bipedLeftArm.setRotationPoint(5.0F, 2.5F, 0.0F);
+        this.bipedRightLeg.setRotationPoint(-1.9F, 12.0F, 0.0F);
+        this.bipedLeftLeg.setRotationPoint(1.9F, 12.0F, 0.0F);
 
         super.setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor, entityIn);
 
@@ -47,15 +46,16 @@ public class ModelRem extends ModelPlayer {
 
         float pat = rem.getSmoothPat(this.partialTicks);
         float kiss = rem.getSmoothKiss(this.partialTicks);
+        float intimate = rem.getSmoothIntimate(this.partialTicks);
         float shy = rem.getSmoothShy(this.partialTicks);
 
-        // 1. Живое дыхание в покое
+        // 1. Живое дыхание
         float breath = MathHelper.sin(ageInTicks * 0.08F) * 0.025F;
         this.bipedRightArm.rotateAngleZ += breath + 0.04F;
         this.bipedLeftArm.rotateAngleZ -= breath + 0.04F;
         this.bust.rotateAngleX = -0.35F + breath * 0.45F;
 
-        // 2. Поглаживание по голове: естественный наклон вперёд от пояса
+        // 2. Поглаживание по голове
         if (pat > 0.001F) {
             float leanAngle = pat * 0.28F;
             float patWave = MathHelper.sin(ageInTicks * 0.45F) * pat;
@@ -74,18 +74,16 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotationPointZ += offsetZ;
             this.bipedLeftArm.rotationPointY += offsetY;
 
-            // Ласковый наклон головы навстречу ладони
             this.bipedHead.rotateAngleX = (this.bipedHead.rotateAngleX * (1.0F - pat)) + (0.22F * pat) + (patWave * 0.08F);
             this.bipedHead.rotateAngleZ += (0.22F * pat) + (patWave * 0.06F);
 
-            // Уютно-смущённое положение рук
             this.bipedRightArm.rotateAngleX = -0.45F * pat;
             this.bipedRightArm.rotateAngleY = -0.30F * pat;
             this.bipedLeftArm.rotateAngleX = -0.45F * pat;
             this.bipedLeftArm.rotateAngleY = 0.30F * pat;
         }
 
-        // 3. Поцелуй в губы: корпус чуть вперёд, подбородок приподнят, милый наклон головы вбок
+        // 3. Поцелуй в губы
         if (kiss > 0.001F) {
             float leanAngle = kiss * 0.20F;
             float offsetZ = -MathHelper.sin(leanAngle) * 12.0F;
@@ -111,7 +109,51 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotateAngleY = 0.25F * kiss;
         }
 
-        // 4. Смущённый отвод головы и взгляда после поглаживания/поцелуя
+        // 4. Интимная анимация (плавный ритм, наклон корпуса, приподнятый подбородок, лёгкая физика груди)
+        if (intimate > 0.001F) {
+            float pulse = MathHelper.sin(ageInTicks * 0.65F);
+            float bounce = MathHelper.cos(ageInTicks * 0.65F);
+
+            float leanAngle = (0.34F + pulse * 0.08F) * intimate;
+            float hipShiftZ = pulse * 1.4F * intimate;
+            float bodyDropY = (1.6F + bounce * 0.55F) * intimate;
+
+            float offsetZ = -MathHelper.sin(leanAngle) * 12.0F + hipShiftZ;
+            float offsetY = (1.0F - MathHelper.cos(leanAngle)) * 12.0F + bodyDropY;
+
+            this.bipedBody.rotateAngleX += leanAngle;
+            this.bipedBody.rotationPointZ += offsetZ;
+            this.bipedBody.rotationPointY += offsetY;
+
+            this.bipedHead.rotationPointZ += offsetZ;
+            this.bipedHead.rotationPointY += offsetY;
+            this.bipedRightArm.rotationPointZ += offsetZ;
+            this.bipedRightArm.rotationPointY += offsetY;
+            this.bipedLeftArm.rotationPointZ += offsetZ;
+            this.bipedLeftArm.rotationPointY += offsetY;
+
+            this.bipedRightLeg.rotationPointY += bodyDropY * 0.45F;
+            this.bipedLeftLeg.rotationPointY += bodyDropY * 0.45F;
+            this.bipedRightLeg.rotateAngleX = -0.22F * intimate;
+            this.bipedLeftLeg.rotateAngleX = -0.22F * intimate;
+            this.bipedRightLeg.rotateAngleZ = 0.08F * intimate;
+            this.bipedLeftLeg.rotateAngleZ = -0.08F * intimate;
+
+            // Голова слегка запрокинута назад и мягко покачивается
+            this.bipedHead.rotateAngleX = (this.bipedHead.rotateAngleX * (1.0F - intimate)) - (0.28F + pulse * 0.09F) * intimate;
+            this.bipedHead.rotateAngleZ += (0.14F + bounce * 0.06F) * intimate;
+
+            // Руки обнимают / тянутся вперёд
+            this.bipedRightArm.rotateAngleX = (-0.95F + pulse * 0.12F) * intimate;
+            this.bipedRightArm.rotateAngleY = -0.22F * intimate;
+            this.bipedLeftArm.rotateAngleX = (-0.95F + pulse * 0.12F) * intimate;
+            this.bipedLeftArm.rotateAngleY = 0.22F * intimate;
+
+            // Лёгкое покачивание груди в такт
+            this.bust.rotateAngleX = -0.35F + bounce * 0.12F * intimate;
+        }
+
+        // 5. Смущённый отвод головы и взгляда после действий
         if (shy > 0.001F) {
             int side = rem.getShySide();
             this.bipedHead.rotateAngleY += side * 0.48F * shy;
@@ -124,10 +166,11 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotateAngleY += 0.26F * shy;
         }
 
-        // Синхронизируем все вторые слои одежды и волос
         copyModelAngles(this.bipedHead, this.bipedHeadwear);
         copyModelAngles(this.bipedBody, this.bipedBodyWear);
         copyModelAngles(this.bipedRightArm, this.bipedRightArmwear);
         copyModelAngles(this.bipedLeftArm, this.bipedLeftArmwear);
+        copyModelAngles(this.bipedRightLeg, this.bipedRightLegwear);
+        copyModelAngles(this.bipedLeftLeg, this.bipedLeftLegwear);
     }
 }
