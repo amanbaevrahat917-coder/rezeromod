@@ -41,6 +41,16 @@ public class ModelRem extends ModelPlayer {
 
         super.setRotationAngles(limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, scaleFactor, entityIn);
 
+        // Сбрасываем углы, которые Minecraft 1.12.2 не обнуляет сам (фикс вращения головы)
+        this.bipedHead.rotateAngleZ = 0.0F;
+        this.bipedBody.rotateAngleX = 0.0F;
+        this.bipedRightLeg.rotateAngleZ = 0.0F;
+        this.bipedLeftLeg.rotateAngleZ = 0.0F;
+
+        // Ограничиваем поворот шеи естественными пределами, чтобы не выворачивалась назад
+        this.bipedHead.rotateAngleY = MathHelper.clamp(this.bipedHead.rotateAngleY, -1.1F, 1.1F);
+        this.bipedHead.rotateAngleX = MathHelper.clamp(this.bipedHead.rotateAngleX, -0.8F, 0.8F);
+
         if (!(entityIn instanceof EntityRem)) return;
         EntityRem rem = (EntityRem) entityIn;
 
@@ -109,12 +119,11 @@ public class ModelRem extends ModelPlayer {
             this.bipedLeftArm.rotateAngleY = 0.25F * kiss;
         }
 
-        // 4. Анимация лёжа на полу (кнопка «Трахнуть»)
+        // 4. Анимация лёжа на полу
         if (intimate > 0.001F) {
             float pulse = MathHelper.sin(ageInTicks * 0.72F);
             float bounce = MathHelper.cos(ageInTicks * 0.72F);
 
-            // Ритмичное смещение тела вдоль пола в такт движениям
             float slideY = pulse * 1.6F * intimate;
             this.bipedBody.rotationPointY += slideY;
             this.bipedHead.rotationPointY += slideY;
@@ -123,27 +132,22 @@ public class ModelRem extends ModelPlayer {
             this.bipedRightLeg.rotationPointY += slideY;
             this.bipedLeftLeg.rotationPointY += slideY;
 
-            // Лёгкий прогиб корпуса
             this.bipedBody.rotateAngleX = (-0.08F + pulse * 0.06F) * intimate;
 
-            // Ноги разведены в стороны и приподняты
             this.bipedRightLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
             this.bipedLeftLeg.rotateAngleX = (-0.85F + pulse * 0.14F) * intimate;
             this.bipedRightLeg.rotateAngleZ = (0.48F + bounce * 0.05F) * intimate;
             this.bipedLeftLeg.rotateAngleZ = (-0.48F - bounce * 0.05F) * intimate;
 
-            // Руки тянутся вверх/в стороны
             this.bipedRightArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
             this.bipedLeftArm.rotateAngleX = (-1.35F + pulse * 0.12F) * intimate;
             this.bipedRightArm.rotateAngleZ = 0.35F * intimate;
             this.bipedLeftArm.rotateAngleZ = -0.35F * intimate;
 
-            // Голова слегка запрокинута и покачивается из стороны в сторону
             this.bipedHead.rotateAngleX = (-0.22F + pulse * 0.10F) * intimate;
             this.bipedHead.rotateAngleY = (bounce * 0.18F) * intimate;
             this.bipedHead.rotateAngleZ = (0.12F + pulse * 0.08F) * intimate;
 
-            // Покачивание груди в такт
             this.bust.rotateAngleX = -0.35F + bounce * 0.16F * intimate;
         }
 
