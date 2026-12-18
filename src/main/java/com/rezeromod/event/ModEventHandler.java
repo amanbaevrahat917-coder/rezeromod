@@ -1,10 +1,8 @@
 package com.rezeromod.event;
 
-import com.rezeromod.ModConfig;
-import com.rezeromod.ai.RemAIClient;
 import com.rezeromod.entity.EntityRem;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
+import net.minecraftforge.event.entity.player.PlayerWakeUpEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import java.util.List;
@@ -12,33 +10,32 @@ import java.util.List;
 public class ModEventHandler {
 
     @SubscribeEvent
-    public void onServerChat(ServerChatEvent event) {
-        if (!ModConfig.aiEnabled) return;
-
-        EntityPlayerMP player = event.getPlayer();
-        String message = event.getMessage();
-        if (player == null || message == null || message.trim().isEmpty()) return;
-
-        double r = ModConfig.chatRadius;
-        List<EntityRem> nearby = player.world.getEntitiesWithinAABB(
+    public void onPlayerSleep(PlayerSleepInBedEvent event) {
+        if (event.getEntityPlayer().world.isRemote) return;
+        List<EntityRem> list = event.getEntityPlayer().world.getEntitiesWithinAABB(
             EntityRem.class,
-            player.getEntityBoundingBox().grow(r, r, r)
+            event.getEntityPlayer().getEntityBoundingBox().grow(16.0D)
         );
-
-        EntityRem closest = null;
-        double bestDist = Double.MAX_VALUE;
-        for (EntityRem rem : nearby) {
+        for (EntityRem rem : list) {
             if (rem.isEntityAlive()) {
-                double d = player.getDistanceSq(rem);
-                if (d < bestDist) {
-                    bestDist = d;
-                    closest = rem;
-                }
+                rem.onOwnerSleep(event.getEntityPlayer(), event.getPos());
+                break;
             }
         }
+    }
 
-        if (closest != null) {
-            RemAIClient.askRemAsync(player, closest, message);
+    @SubscribeEvent
+    public void onPlayerWakeUp(PlayerWakeUpEvent event) {
+        if (event.getEntityPlayer().world.isRemote) return;
+        boolean sleptThroughNight = !event.wakeImmediately() && !event.updateWorld();
+        List<EntityRem> list = event.getEntityPlayer().world.getEntitiesWithinAABB(
+            EntityRem.class,
+            event.getEntityPlayer().getEntityBoundingBox().grow(16.0D)
+        );
+        for (EntityRem rem : list) {
+            if (rem.isEntityAlive()) {
+                rem.onOwnerWakeUp(event.getEntityPlayer(), sleptThroughNight);
+            }
         }
     }
 }
